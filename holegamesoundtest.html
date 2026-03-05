@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>void.io</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #87CEEB; font-family: 'Segoe UI', Tahoma, sans-serif; touch-action: none; user-select: none; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; z-index: 10; }
+        
+        /* HUD & Leaderboard */
+        .hud-top { padding: 10px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .hud-stats { color: white; font-size: 18px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+        .exp-bar-container { width: 150px; height: 10px; background: rgba(0,0,0,0.5); border-radius: 5px; margin-top: 5px; overflow: hidden; border: 1px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .exp-bar { height: 100%; background: #f1c40f; width: 0%; transition: width 0.2s; }
+        
+        #leaderboard { background: rgba(0,0,0,0.6); color: white; padding: 8px; border-radius: 8px; font-size: 12px; pointer-events: none; min-width: 100px; text-shadow: 1px 1px 2px black; box-shadow: 0 4px 8px rgba(0,0,0,0.5); }
+        .lb-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+        .lb-row.is-player { color: #f1c40f; font-weight: bold; }
+        
+        /* Fixed Name Tags */
+        #nametags-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 5; }
+        .nametag { position: absolute; color: white; font-weight: bold; font-size: 12px; text-shadow: 1px 1px 3px black; text-align: center; transform: translate(-50%, -100%); will-change: left, top; }
+        .lvl-badge { background: #e74c3c; color: white; border-radius: 3px; padding: 1px 4px; font-size: 10px; margin-right: 4px; box-shadow: 1px 1px 2px black; }
+        .player-tag { color: #f1c40f; font-size: 14px; }
+        
+        /* Stylized Menu Container */
+        .menu-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); pointer-events: auto; display: flex; justify-content: center; align-items: center; z-index: 20; }
+        .menu { position: relative; background: rgba(255, 255, 255, 0.95); padding: 25px; border-radius: 15px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,0.6); width: 340px; max-height: 95vh; overflow-y: auto; display: flex; flex-direction: column; }
+        
+        /* Reward Button */
+        .reward-btn { position: absolute; right: -10px; top: -10px; width: 50px; height: 50px; border-radius: 50%; background: linear-gradient(135deg, #f1c40f, #e67e22); border: 3px solid #fff; box-shadow: 0 0 15px #f1c40f, 0 4px 8px rgba(0,0,0,0.5); font-size: 24px; display: flex; justify-content: center; align-items: center; cursor: pointer; animation: pulseGlow 1s infinite alternate; z-index: 30; }
+        @keyframes pulseGlow { 0% { box-shadow: 0 0 10px #f1c40f; transform: scale(1); } 100% { box-shadow: 0 0 25px #f39c12; transform: scale(1.1); } }
+        
+        /* Logo & Splash Text */
+        .logo-container { position: relative; display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; }
+        .logo { font-size: 58px; font-weight: 900; text-transform: lowercase; letter-spacing: -2px; background: linear-gradient(135deg, #1abc9c, #8e44ad, #2c3e50); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 0px 5px 15px rgba(142, 68, 173, 0.4); animation: breathe 3s ease-in-out infinite alternate; margin: 0; z-index: 1;}
+        
+        .splash-text { 
+            color: #ffff00; 
+            font-size: 14px; 
+            font-family: 'Courier New', Courier, monospace; 
+            font-weight: 900; 
+            text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0px 3px 5px rgba(0,0,0,0.8); 
+            animation: splashPulse 0.4s infinite alternate; 
+            pointer-events: none; 
+            white-space: nowrap; 
+            z-index: 2; 
+            margin-top: 5px;
+        }
+        
+        @keyframes breathe { 0% { transform: scale(1); text-shadow: 0px 5px 15px rgba(142, 68, 173, 0.4); } 100% { transform: scale(1.05); text-shadow: 0px 5px 25px rgba(26, 188, 156, 0.8); } }
+        @keyframes splashPulse { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
+        
+        .stats-row { display: flex; justify-content: space-around; font-size: 14px; color: #34495e; font-weight: bold; margin-bottom: 15px; background: #ecf0f1; padding: 10px; border-radius: 10px; }
+        
+        /* Tabs System */
+        .tabs { display: flex; border-bottom: 2px solid #bdc3c7; margin-bottom: 15px; }
+        .tab { flex: 1; padding: 8px; font-weight: bold; color: #7f8c8d; cursor: pointer; transition: 0.2s; font-size: 14px;}
+        .tab.active { color: #2c3e50; border-bottom: 3px solid #2c3e50; }
+        
+        .tab-content { display: none; flex-direction: column; gap: 8px; }
+        .tab-content.active { display: flex; }
+
+        .upgrades-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .list-row { display: flex; justify-content: space-between; align-items: center; background: #f8f9fa; padding: 8px; border-radius: 8px; border: 1px solid #ddd; font-size: 14px; font-weight: bold;}
+        .skin-swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #2c3e50; }
+        
+        button { background: #3498db; color: white; border: none; padding: 8px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: bold; transition: 0.2s; box-shadow: 0 4px 0 rgba(0,0,0,0.2); }
+        button:active { transform: translateY(4px); box-shadow: 0 0 0 rgba(0,0,0,0.2); }
+        button:disabled { background: #95a5a6; cursor: not-allowed; box-shadow: 0 4px 0 rgba(0,0,0,0.1); transform: none; }
+        .buy-btn { background: #9b59b6; }
+        .equip-btn { background: #2ecc71; }
+        .equipped-btn { background: #2c3e50; cursor: default; transform: none; box-shadow: none; }
+        
+        .play-btn { background: #27ae60; font-size: 18px; padding: 12px; width: 100%; margin-top: 15px; }
+        .refund-btn { background: #e67e22; font-size: 12px; padding: 8px; margin-top: 5px; width: 100%; }
+        .reset-btn { background: #c0392b; font-size: 12px; padding: 6px; margin-top: 10px; align-self: center; }
+
+        /* Floating Animated Texts */
+        #floating-texts-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 15; overflow: hidden; }
+        .diamond-popup { position: absolute; color: #00ffff; font-weight: 900; font-size: 20px; text-shadow: 0px 0px 5px #005555, 2px 2px 0px #000; animation: floatUpFade 1s forwards ease-out; transform: translate(-50%, -50%); }
+        .levelup-popup { position: absolute; color: #f1c40f; font-weight: 900; font-size: 40px; text-shadow: 0px 0px 10px #e67e22, 3px 3px 0px #000; transform: translate(-50%, -50%); animation: levelUpBounce 1.5s forwards ease-out; text-align: center; width: 100%; }
+        
+        @keyframes floatUpFade { 0% { opacity: 1; margin-top: 0; } 100% { opacity: 0; margin-top: -50px; } }
+        @keyframes levelUpBounce { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); } 30% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; transform: translate(-50%, -50%) scale(1); margin-top: 0; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); margin-top: -30px; } }
+        
+        #joystick-zone { position: absolute; bottom: 0; left: 0; width: 100%; height: 50%; pointer-events: auto; z-index: 10;}
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="nametags-layer"></div>
+    <div id="floating-texts-layer"></div> 
+
+    <div id="ui-layer">
+        <div class="hud-top" id="hud" style="display: none;">
+            <div class="hud-stats">
+                <div id="scoreDisplay">Size: 10</div>
+                <div id="timerDisplay">60s</div>
+                <div style="font-size: 14px; margin-top: 5px;">Lv <span id="hudLevel">1</span> | ⭐ <span id="hudSP">0</span> | 💎 <span id="hudDiamonds">0</span></div>
+                <div class="exp-bar-container"><div class="exp-bar" id="hudExpBar"></div></div>
+            </div>
+            <div id="leaderboard">
+                <div style="border-bottom: 1px solid #7f8c8d; margin-bottom: 5px; padding-bottom: 2px;">LEADERBOARD</div>
+                <div id="lb-content"></div>
+            </div>
+        </div>
+        <div id="joystick-zone"></div>
+    </div>
+
+    <div id="menuWrapper" class="menu-wrapper">
+        <div id="mainMenu" class="menu">
+            
+            <button id="rewardBtn" class="reward-btn hidden" onclick="openRewardModal()" title="Level Up Rewards!">🎁</button>
+
+            <div class="logo-container">
+                <div class="logo">void.io</div>
+                <div class="splash-text">More skins and maps coming soon!</div>
+            </div>
+            
+            <div style="font-size: 12px; color: #7f8c8d; margin-bottom: 10px;">High Score: <span id="highScoreUI">0</span></div>
+            
+            <div class="stats-row">
+                <div>Lv: <span id="menuLevel">1</span></div>
+                <div style="color:#d35400;">⭐ <span id="spCount">0</span></div>
+                <div style="color:#2980b9;">💎 <span id="diamondCount">0</span></div>
+            </div>
+
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('upgrades')">Upgrades</div>
+                <div class="tab" onclick="switchTab('skins')">Skins</div>
+                <div class="tab" onclick="switchTab('maps')">Maps</div>
+            </div>
+
+            <div id="tab-upgrades" class="tab-content active">
+                <div style="font-size: 11px; color: #7f8c8d;">Upgrades cost 1 ⭐</div>
+                <div class="upgrades-grid">
+                    <button id="upgSpeed" onclick="buyUpgrade('speed')">Speed</button>
+                    <button id="upgSize" onclick="buyUpgrade('size')">Start Size</button>
+                    <button id="upgGrowth" onclick="buyUpgrade('growth')">Growth</button>
+                    <button id="upgTime" onclick="buyUpgrade('time')">Extra Time</button>
+                </div>
+                <button class="refund-btn" onclick="refundUpgrades()">Refund Skill Points</button>
+            </div>
+
+            <div id="tab-skins" class="tab-content" style="max-height: 220px; overflow-y: auto;"></div>
+
+            <div id="tab-maps" class="tab-content">
+                <div class="list-row"><span>🏡 Suburbs</span> <button class="equipped-btn" disabled>Selected</button></div>
+                <div class="list-row"><span>🪖 Military Base</span> <button disabled>Coming Soon!</button></div>
+                <div class="list-row"><span>🌕 Moon</span> <button disabled>Coming Soon!</button></div>
+                <div class="list-row"><span>👽 Alien World</span> <button disabled>Coming Soon!</button></div>
+            </div>
+
+            <button class="play-btn" onclick="startGame()">TAP TO PLAY</button>
+            <button class="reset-btn" onclick="showResetModal()">Reset Data</button>
+        </div>
+
+        <div id="rewardModal" class="menu hidden" style="z-index: 100;">
+            <h2 style="color: #2c3e50; margin-bottom: 5px;">Level Up Reward!</h2>
+            <div id="rewardDesc" style="color: #7f8c8d; font-size: 14px; margin-bottom: 15px;">You reached Level X!</div>
+            <div id="rewardAmt" style="color: #00ffff; font-size: 32px; font-weight: 900; text-shadow: 0 0 10px #00aaff, 2px 2px 0 #000; margin-bottom: 20px;">+0 💎</div>
+            <button class="play-btn" onclick="acceptReward()">Claim</button>
+        </div>
+
+        <div id="gameOverMenu" class="menu hidden">
+            <h2 id="gameOverTitle" style="color:#2c3e50;">Round Over!</h2>
+            <div class="stats-row" style="flex-direction: column; align-items: center; gap: 5px;">
+                <div style="font-size: 20px;">Final Size: <span id="finalSize">0</span></div>
+                <div>Level Reached: <span id="finalLevel">1</span></div>
+                <div style="color: #d35400;">⭐ Earned: +<span id="earnedSP">0</span></div>
+                <div style="color: #2980b9;">💎 Earned: +<span id="earnedDiamonds">0</span></div>
+            </div>
+            <button class="play-btn" onclick="showMainMenu()">Continue</button>
+        </div>
+
+        <div id="resetModal" class="menu hidden" style="border: 3px solid #c0392b;">
+            <h2 style="color: #c0392b;">Are you sure?</h2>
+            <p style="color: #7f8c8d; font-size: 14px; margin-bottom: 15px;">This permanently deletes Levels, ⭐, 💎, and Skins.</p>
+            <div style="display:flex; gap:10px;">
+                <button style="background:#95a5a6; flex:1;" onclick="hideResetModal()">Cancel</button>
+                <button style="background:#c0392b; flex:1;" onclick="resetProgress()">Wipe Save</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // ==========================================
+    // --- AUDIO SYSTEM ---
+    // ==========================================
+    const audioContext = {
+        click: new Audio('click.mp3'),
+        eat_diamond: new Audio('eat_diamond.mp3'),
+        eat_crate: new Audio('eat_diamond.mp3'), 
+        eat_object: new Audio('eat_object.mp3'),
+        eat_enemy: new Audio('eat_enemy.mp3'),
+        level_up: new Audio('level_up.mp3'),
+        purchase: new Audio('purchase.mp3'),
+        game_over: new Audio('game_over.mp3')
+    };
+
+    const bgMusic = new Audio('void.io music.mp3');
+    bgMusic.loop = true;
+    bgMusic.volume = 0.60;
+    let bgmStarted = false;
+
+    // Start background music on first interaction to bypass browser autoplay rules
+    document.body.addEventListener('click', () => {
+        if (!bgmStarted) {
+            bgMusic.play().catch(e => console.warn("Audio playback required interaction."));
+            bgmStarted = true;
+        }
+    }, { once: true });
+
+    function playSound(action) {
+        if (audioContext[action]) {
+            // Clone node to allow rapid overlapping sounds (like eating lots of objects quickly)
+            const sound = audioContext[action].cloneNode();
+            
+            // Adjust specific volumes if needed so it isn't deafening
+            if(action === 'eat_object') sound.volume = 0.4;
+            else if(action === 'eat_diamond') sound.volume = 0.6;
+            else sound.volume = 0.9;
+            
+            sound.play().catch(e => {}); 
+        }
+    }
+
+    // --- Tab System ---
+    function switchTab(tabId) {
+        playSound('click');
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById('tab-' + tabId).classList.add('active');
+    }
+
+    // --- Animated Text Popups ---
+    const floatingLayer = document.getElementById('floating-texts-layer');
+    function spawnFloatingText(x, y, text, cssClass) {
+        const el = document.createElement('div');
+        el.className = cssClass;
+        el.innerText = text;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        floatingLayer.appendChild(el);
+        setTimeout(() => el.remove(), 1500); 
+    }
+
+    // --- Game State & Save Data ---
+    let gameState = 'menu'; 
+    let menuAngle = 0; 
+    let highScore = 0, playerLevel = 1, playerExp = 0, skillPoints = 0, diamonds = 0, lastClaimedLevel = 1;
+    
+    const defaultUpgrades = {
+        speed: { level: 1 }, size: { level: 1 }, growth: { level: 1 }, time: { level: 1 }
+    };
+    let upgrades = JSON.parse(JSON.stringify(defaultUpgrades));
+    let unlockedSkins = ['red', 'blue', 'pink'];
+    let equippedSkinId = 'red';
+
+    try {
+        highScore = parseInt(localStorage.getItem('voidHighScore')) || 0;
+        playerLevel = parseInt(localStorage.getItem('voidRpgLevel')) || 1;
+        playerExp = parseInt(localStorage.getItem('voidRpgExp')) || 0;
+        skillPoints = parseInt(localStorage.getItem('voidRpgSP')) || 0;
+        diamonds = parseInt(localStorage.getItem('voidDiamonds')) || 0;
+        lastClaimedLevel = parseInt(localStorage.getItem('voidClaimedLevel')) || 1;
+        
+        let loadedUpgrades = JSON.parse(localStorage.getItem('voidRpgUpgrades'));
+        if (loadedUpgrades && loadedUpgrades.speed) { 
+            ['speed', 'size', 'growth', 'time'].forEach(k => {
+                if(loadedUpgrades[k]) upgrades[k] = loadedUpgrades[k];
+            });
+        }
+        let loadedSkins = JSON.parse(localStorage.getItem('voidUnlockedSkins'));
+        if (loadedSkins && Array.isArray(loadedSkins)) { unlockedSkins = loadedSkins; }
+        let loadedEquip = localStorage.getItem('voidEquippedSkin');
+        if (loadedEquip) { equippedSkinId = loadedEquip; }
+    } catch (e) { console.warn("Save data corrupted. Reverting to defaults."); }
+
+    const skinList = [
+        { id: 'red', name: 'Red', color: '#e74c3c', price: 0 },
+        { id: 'blue', name: 'Blue', color: '#3498db', price: 0 },
+        { id: 'pink', name: 'Pink', color: '#e84393', price: 0 },
+        { id: 'green', name: 'Green', color: '#2ecc71', price: 50 },
+        { id: 'gold', name: 'Gold', color: '#ffd700', price: 250, metalness: 1, roughness: 0.1, emissive: '#ffaa00', emissiveIntensity: 0.8 },
+        { id: 'neon', name: 'Neon', color: '#00ffff', price: 500, emissive: '#00ffff', emissiveIntensity: 1 },
+        { id: 'magma', name: 'Magma', color: '#2c3e50', price: 1000, emissive: '#e74c3c', emissiveIntensity: 1 },
+        { id: 'void', name: 'Void', color: '#000000', price: 2500, emissive: '#8e44ad', emissiveIntensity: 1, wireframe: true }
+    ];
+
+    function getNextLevelExp() { return Math.floor(100 * Math.pow(playerLevel, 1.5)); }
+
+    function saveGame() {
+        try {
+            localStorage.setItem('voidHighScore', highScore);
+            localStorage.setItem('voidRpgLevel', playerLevel);
+            localStorage.setItem('voidRpgExp', playerExp);
+            localStorage.setItem('voidRpgSP', skillPoints);
+            localStorage.setItem('voidDiamonds', diamonds);
+            localStorage.setItem('voidClaimedLevel', lastClaimedLevel);
+            localStorage.setItem('voidRpgUpgrades', JSON.stringify(upgrades));
+            localStorage.setItem('voidUnlockedSkins', JSON.stringify(unlockedSkins));
+            localStorage.setItem('voidEquippedSkin', equippedSkinId);
+        } catch(e) { console.error("Could not save game.", e); }
+    }
+
+    let pendingReward = 0;
+    function checkRewards() {
+        const btn = document.getElementById('rewardBtn');
+        if (playerLevel > lastClaimedLevel) btn.classList.remove('hidden');
+        else btn.classList.add('hidden');
+    }
+
+    window.openRewardModal = function() {
+        playSound('click');
+        let levelsToClaim = playerLevel - lastClaimedLevel; pendingReward = levelsToClaim * 50; 
+        document.getElementById('rewardDesc').innerText = `You gained ${levelsToClaim} level(s)!`;
+        document.getElementById('rewardAmt').innerText = `+${pendingReward} 💎`;
+        document.getElementById('mainMenu').classList.add('hidden'); document.getElementById('rewardModal').classList.remove('hidden');
+    }
+    
+    window.acceptReward = function() {
+        playSound('eat_diamond'); 
+        diamonds += pendingReward; lastClaimedLevel = playerLevel; pendingReward = 0;
+        document.getElementById('rewardModal').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden');
+        saveGame(); updateMenuUI();
+        spawnFloatingText(window.innerWidth/2, window.innerHeight/2, `+${pendingReward} 💎`, 'diamond-popup');
+    }
+
+    function renderSkinsShop() {
+        const container = document.getElementById('tab-skins'); container.innerHTML = '';
+        skinList.forEach(skin => {
+            const isUnlocked = unlockedSkins.includes(skin.id); const isEquipped = equippedSkinId === skin.id;
+            let btnHtml = isEquipped ? `<button class="equipped-btn" disabled>Equipped</button>` : 
+                          isUnlocked ? `<button class="equip-btn" onclick="equipSkin('${skin.id}')">Equip</button>` : 
+                          `<button class="buy-btn" onclick="buySkin('${skin.id}', ${skin.price})" ${diamonds < skin.price ? 'disabled' : ''}>Buy 💎${skin.price}</button>`;
+
+            container.innerHTML += `
+                <div class="list-row">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <div class="skin-swatch" style="background: ${skin.color}; box-shadow: ${skin.emissive ? '0 0 10px '+skin.emissive : 'none'};"></div>
+                        <div>${skin.name}</div>
+                    </div> ${btnHtml} </div>`;
+        });
+    }
+
+    window.buySkin = function(id, price) { if (diamonds >= price && !unlockedSkins.includes(id)) { playSound('purchase'); diamonds -= price; unlockedSkins.push(id); equipSkin(id); } else playSound('click'); };
+    window.equipSkin = function(id) { playSound('click'); equippedSkinId = id; saveGame(); applySkinToMesh(equippedSkinId, rimMat); updateMenuUI(); };
+
+    function applySkinToMesh(id, material) {
+        if(!material) return;
+        const skin = skinList.find(s => s.id === id);
+        if(skin) {
+            material.color.set(skin.color); material.emissive.set(skin.emissive || '#000000'); material.emissiveIntensity = skin.emissiveIntensity || 0;
+            material.metalness = skin.metalness || 0.1; material.roughness = skin.roughness || 0.8; material.wireframe = skin.wireframe || false;
+        }
+    }
+
+    function updateMenuUI() {
+        document.getElementById('highScoreUI').innerText = highScore; document.getElementById('menuLevel').innerText = playerLevel;
+        document.getElementById('spCount').innerText = skillPoints; document.getElementById('diamondCount').innerText = diamonds;
+        ['speed', 'size', 'growth', 'time'].forEach(type => {
+            let btn = document.getElementById('upg' + type.charAt(0).toUpperCase() + type.slice(1));
+            if(btn && upgrades[type]) {
+                let names = { speed:"Speed", size:"Start Size", growth:"Growth", time:"Extra Time" };
+                btn.innerText = `${names[type]} (Lv ${upgrades[type].level})`; btn.disabled = skillPoints < 1;
+            }
+        });
+        checkRewards(); renderSkinsShop();
+    }
+
+    window.buyUpgrade = function(type) { if (skillPoints >= 1) { playSound('purchase'); skillPoints--; upgrades[type].level++; saveGame(); updateMenuUI(); } else playSound('click'); };
+    window.refundUpgrades = function() {
+        playSound('click'); let refundedSP = 0;
+        ['speed', 'size', 'growth', 'time'].forEach(key => { if (upgrades[key].level > 1) { refundedSP += (upgrades[key].level - 1); upgrades[key].level = 1; } });
+        if (refundedSP > 0) { skillPoints += refundedSP; saveGame(); updateMenuUI(); }
+    };
+
+    function showResetModal() { playSound('click'); document.getElementById('resetModal').classList.remove('hidden'); document.getElementById('mainMenu').classList.add('hidden'); }
+    function hideResetModal() { playSound('click'); document.getElementById('resetModal').classList.add('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); }
+    function resetProgress() { playSound('click'); localStorage.clear(); location.reload(); }
+
+    // --- Physics & Graphics Setup ---
+    const world = new CANNON.World(); world.gravity.set(0, -40, 0); world.broadphase = new CANNON.SAPBroadphase(world);
+    const GROUP_GROUND = 1, GROUP_PROPS = 2;
+    const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), collisionFilterGroup: GROUP_GROUND, collisionFilterMask: GROUP_PROPS });
+    groundBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2); world.addBody(groundBody);
+
+    const container = document.getElementById('canvas-container'); const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#87CEEB'); scene.fog = new THREE.FogExp2('#87CEEB', 0.007);
+    
+    const startW = window.innerWidth || 800; const startH = window.innerHeight || 600;
+    const camera = new THREE.PerspectiveCamera(55, startW / startH, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(startW, startH); renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.75); scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.6); dirLight.position.set(100, 150, 50); dirLight.castShadow = true;
+    dirLight.shadow.camera.left = -150; dirLight.shadow.camera.right = 150; dirLight.shadow.camera.top = 150; dirLight.shadow.camera.bottom = -150;
+    scene.add(dirLight);
+
+    function createStylizedGrid() {
+        const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 1024; const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#6ab04c'; ctx.fillRect(0, 0, 1024, 1024); ctx.globalAlpha = 0.2;
+        for(let i=0; i<350; i++) { ctx.fillStyle = Math.random() > 0.5 ? '#81c784' : '#4caf50'; ctx.beginPath(); ctx.arc(Math.random()*1024, Math.random()*1024, 40 + Math.random()*80, 0, Math.PI*2); ctx.fill(); }
+        ctx.globalAlpha = 0.8;
+        for(let i=0; i<80; i++) { if(Math.random() > 0.8) { ctx.fillStyle = Math.random() > 0.5 ? '#ecf0f1' : '#e74c3c'; ctx.beginPath(); ctx.arc(Math.random()*1024, Math.random()*1024, 1 + Math.random()*2, 0, Math.PI*2); ctx.fill(); } }
+        const tex = new THREE.CanvasTexture(canvas); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(25, 25); 
+        return tex;
+    }
+
+    const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshLambertMaterial({ map: createStylizedGrid() }));
+    groundMesh.rotation.x = -Math.PI / 2; groundMesh.receiveShadow = true; scene.add(groundMesh);
+
+    // --- Particle System ---
+    let particles = []; const particleGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+    function spawnParticles(pos, colorStr, count, isFirework = false) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorStr });
+        for(let i=0; i<count; i++) {
+            let mesh = new THREE.Mesh(particleGeo, mat); mesh.position.copy(pos); scene.add(mesh);
+            let vx = (Math.random() - 0.5) * (isFirework ? 15 : 10); let vy = (Math.random()) * (isFirework ? 15 : 8) + (isFirework ? 10 : 2); let vz = (Math.random() - 0.5) * (isFirework ? 15 : 10);
+            particles.push({ mesh, vx, vy, vz, life: 1.0, isFirework });
+        }
+    }
+
+    function updateParticles(dt) {
+        for(let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i]; p.life -= dt * (p.isFirework ? 0.5 : 1.5);
+            if(p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); continue; }
+            p.vy -= 20 * dt; p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt; p.mesh.scale.setScalar(p.life);
+        }
+    }
+
+    // --- EXP Logic ---
+    let sessionSPEarned = 0; let sessionDiamonds = 0;
+    function gainExp(amount) {
+        playerExp += amount; let leveledUp = false;
+        while (playerExp >= getNextLevelExp()) { playerExp -= getNextLevelExp(); playerLevel++; skillPoints++; sessionSPEarned++; leveledUp = true; }
+        
+        document.getElementById('hudLevel').innerText = playerLevel; document.getElementById('hudSP').innerText = skillPoints;
+        document.getElementById('hudExpBar').style.width = `${(playerExp / getNextLevelExp()) * 100}%`;
+        
+        if (leveledUp) {
+            playSound('level_up');
+            document.getElementById('playerTag').innerHTML = `<span class="lvl-badge">${playerLevel}</span> You`;
+            spawnParticles(new THREE.Vector3(holePos.x, 5, holePos.z), '#f1c40f', 60, true); spawnParticles(new THREE.Vector3(holePos.x, 5, holePos.z), '#e74c3c', 60, true);
+            spawnFloatingText(window.innerWidth/2, window.innerHeight/2.5, 'LEVEL UP!', 'levelup-popup'); saveGame();
+        }
+    }
+
+    // --- Player Setup ---
+    let playerRadius = 2, targetRadius = 2, playerSpeed = 15; 
+    const holeMesh = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x050505, depthWrite: false }));
+    holeMesh.rotation.x = -Math.PI / 2; holeMesh.position.y = 0.02; scene.add(holeMesh);
+
+    const rimMat = new THREE.MeshStandardMaterial();
+    const rimMesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 16, 64), rimMat);
+    rimMesh.rotation.x = -Math.PI / 2; rimMesh.position.y = 0.02; scene.add(rimMesh);
+
+    let holePos = new THREE.Vector3(0, 0, 0);
+
+    // --- Game World ---
+    const tagLayer = document.getElementById('nametags-layer');
+    let props = []; let currencies = []; let enemies = []; let leaderboardData = [];
+    const botNames = ["Vortex", "Abyss", "Guzzler", "Crusher", "Devourer", "Swarm", "Titan", "Nibbler", "Void", "Glutton", "Eater", "Consumer", "BlackHole", "Singularity", "Muncher", "Chomper", "Gobbler", "Snacker", "Biter", "Chewer", "Gulper", "Slurper", "Vacuum", "Hoover", "Tractor", "Puller", "Gravity", "Mass", "Density", "Cosmos", "Galaxy"];
+
+    function buildPropMesh(type, w, h) {
+        const group = new THREE.Group();
+        if (type.name === 'tree') {
+            const t = new THREE.Mesh(new THREE.CylinderGeometry(w*.2, w*.2, h*.4), new THREE.MeshLambertMaterial({color: '#8e44ad'})); t.position.y = -h*.1; t.castShadow = true;
+            const l = new THREE.Mesh(new THREE.ConeGeometry(w*.6, h*.6), new THREE.MeshLambertMaterial({color: '#2ecc71'})); l.position.y = h*.4; l.castShadow = true; group.add(t, l);
+        } else if (type.name === 'car') {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(w, h*.5, w*.5), new THREE.MeshLambertMaterial({color: '#e74c3c'})); b.position.y = -h*.25; b.castShadow = true;
+            const t = new THREE.Mesh(new THREE.BoxGeometry(w*.5, h*.4, w*.4), new THREE.MeshLambertMaterial({color: '#ecf0f1'})); t.position.y = h*.2; t.castShadow = true; group.add(b, t);
+        } else if (type.name === 'house') {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(w, h*.6, w), new THREE.MeshLambertMaterial({color: '#ecf0f1'})); b.position.y = -h*.2; b.castShadow = true;
+            const r = new THREE.Mesh(new THREE.ConeGeometry(w*.8, h*.4, 4), new THREE.MeshLambertMaterial({color: '#c0392b'})); r.position.y = h*.3; r.rotation.y = Math.PI/4; r.castShadow = true; group.add(b, r);
+        } else if (type.name === 'grass') {
+            const tuft = new THREE.Mesh(new THREE.CylinderGeometry(w*.4, w*.6, h, 5), new THREE.MeshLambertMaterial({color: '#a2de96'})); tuft.position.y = 0; tuft.castShadow = true; group.add(tuft);
+        } else if (type.name === 'gem_small') {
+            const gem = new THREE.Mesh(new THREE.OctahedronGeometry(w), new THREE.MeshStandardMaterial({color: '#00ffff', emissive: '#00aaff', emissiveIntensity: 0.8, roughness: 0.1})); gem.castShadow = true; group.add(gem);
+        } else if (type.name === 'gem_large') {
+            const gem = new THREE.Mesh(new THREE.OctahedronGeometry(w), new THREE.MeshStandardMaterial({color: '#ff00ff', emissive: '#ff00aa', emissiveIntensity: 0.8, roughness: 0.1})); gem.castShadow = true; group.add(gem);
+        } else if (type.name === 'crate') {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({color: '#f1c40f', emissive: '#b8860b', emissiveIntensity: 0.3, roughness: 0.5})); box.castShadow = true; group.add(box);
+        } else {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshLambertMaterial({color: type.name==='trash'?'#bdc3c7':'#34495e'})); box.position.y = 0; box.castShadow = true; group.add(box);
+        }
+        return group;
+    }
+
+    const propTypes = [
+        { name: 'grass', w: 0.6, h: 0.8, mass: 0.1, exp: 1, type: 'prop', color: '#a2de96' },
+        { name: 'trash', w: 0.8, h: 1, mass: 1, exp: 4, type: 'prop', color: '#bdc3c7' },     
+        { name: 'tree', w: 1.5, h: 3, mass: 5, exp: 11, type: 'prop', color: '#2ecc71' },     
+        { name: 'car', w: 2.5, h: 1.5, mass: 15, exp: 30, type: 'prop', color: '#e74c3c' },   
+        { name: 'house', w: 6, h: 8, mass: 50, exp: 112, type: 'prop', color: '#ecf0f1' },    
+        { name: 'tower', w: 12, h: 30, mass: 200, exp: 375, type: 'prop', color: '#34495e' },
+        { name: 'gem_small', w: 0.6, h: 0.6, val: 1, type: 'currency', color: '#00ffff' },
+        { name: 'gem_large', w: 1.2, h: 1.2, val: 5, type: 'currency', color: '#ff00ff' },
+        { name: 'crate', w: 1.5, h: 1.5, val: 10, type: 'currency', color: '#f1c40f' }
+    ];
+
+    function spawnGameWorld() {
+        props.forEach(p => { scene.remove(p.mesh); world.remove(p.body); }); currencies.forEach(c => scene.remove(c.mesh));
+        enemies.forEach(e => { scene.remove(e.holeMesh); scene.remove(e.rimMesh); if(e.domTag) e.domTag.remove(); });
+        tagLayer.innerHTML = ''; props = []; currencies = []; enemies = []; leaderboardData = [];
+
+        for (let i = 0; i < 500; i++) {
+            let r = Math.random(), idx = 0;
+            if (r > 0.3) idx = 1; if (r > 0.6) idx = 2; if (r > 0.85) idx = 3; if (r > 0.94) idx = 4; if (r > 0.98) idx = 5; 
+            
+            let isCurr = false; let cr = Math.random();
+            if(cr > 0.86) { idx = 6; isCurr = true; } if(cr > 0.95) { idx = 7; isCurr = true; } if(cr > 0.985) { idx = 8; isCurr = true; } 
+            
+            let t = propTypes[idx]; let px = (Math.random() - 0.5) * 400, pz = (Math.random() - 0.5) * 400;
+            if (Math.abs(px) < 15 && Math.abs(pz) < 15) px += 20;
+
+            let mesh = buildPropMesh(t, t.w, t.h); mesh.position.set(px, isCurr ? t.h : t.h/2, pz); scene.add(mesh);
+            
+            if(!isCurr) {
+                let body = new CANNON.Body({ mass: t.mass, shape: new CANNON.Box(new CANNON.Vec3(t.w/2, t.h/2, t.w/2)), position: new CANNON.Vec3(px, t.h/2, pz), collisionFilterGroup: GROUP_PROPS, collisionFilterMask: GROUP_GROUND | GROUP_PROPS });
+                world.addBody(body); props.push({ mesh, body, type: t, eatenBy: null });
+            } else { currencies.push({ mesh, type: t, pos: new THREE.Vector3(px, t.h, pz), baseRot: Math.random()*Math.PI, eatenBy: null }); }
+        }
+
+        for(let i=0; i<20; i++) world.step(1/60);
+
+        const pTag = document.createElement('div'); pTag.className = 'nametag player-tag'; pTag.id = 'playerTag'; pTag.innerHTML = `<span class="lvl-badge">${playerLevel}</span> You`; tagLayer.appendChild(pTag);
+
+        let availableNames = [...botNames].sort(() => 0.5 - Math.random());
+        
+        for(let i=0; i<9; i++) {
+            let rarityRoll = Math.random(); let eLevelMod = 0, skinTier = 1;
+            if (rarityRoll > 0.95) { eLevelMod = Math.floor(Math.random() * 5) + 5; skinTier = 3; } 
+            else if (rarityRoll > 0.8) { eLevelMod = Math.floor(Math.random() * 4) + 1; skinTier = 2; } 
+            else { eLevelMod = -Math.floor(Math.random() * 3); skinTier = 1; }
+
+            let eLevel = Math.max(1, playerLevel + eLevelMod);
+            let startR = 2.0 + Math.random() * Math.max(0, playerRadius - 2.1); 
+
+            let ex, ez, distToPlayer;
+            do { ex = (Math.random() - 0.5) * 700; ez = (Math.random() - 0.5) * 700; distToPlayer = Math.hypot(ex, ez); } while (distToPlayer < 70); 
+
+            let eHole = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x050505, depthWrite: false }));
+            eHole.rotation.x = -Math.PI / 2; eHole.position.y = 0.02;
+            let eMat = new THREE.MeshStandardMaterial();
+            let availSkins = skinList.filter(s => { if(skinTier === 3) return s.price >= 1000; if(skinTier === 2) return s.price >= 250 && s.price < 1000; return s.price <= 50; });
+            let randomSkin = availSkins[Math.floor(Math.random() * availSkins.length)];
+            applySkinToMesh(randomSkin.id, eMat);
+
+            let eRim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.1, 16, 32), eMat);
+            eRim.rotation.x = -Math.PI / 2; eRim.position.y = 0.02; scene.add(eHole); scene.add(eRim);
+
+            let eName = availableNames.length > 0 ? availableNames.pop() : "Bot " + i;
+            const tag = document.createElement('div'); tag.className = 'nametag'; tag.innerHTML = `<span class="lvl-badge" style="background:${randomSkin.color}">${eLevel}</span> ${eName}`; tagLayer.appendChild(tag);
+
+            let growthRate = 0.7 + Math.random() * 0.7; 
+            enemies.push({ name: eName, level: eLevel, skin: randomSkin, pos: new THREE.Vector3(ex, 0, ez), radius: startR, targetRadius: startR, speed: (8 + Math.random() * 5) + (eLevel * 0.2), growthRate: growthRate, holeMesh: eHole, rimMesh: eRim, domTag: tag, targetProp: null, isDead: false });
+        }
+    }
+
+    let input = { x: 0, y: 0, active: false };
+    function handleInput(e) {
+        if(gameState !== 'playing') return; e.preventDefault();
+        let cx = e.touches ? e.touches[0].clientX : e.clientX; let cy = e.touches ? e.touches[0].clientY : e.clientY;
+        let dx = cx - window.innerWidth / 2; let dy = cy - window.innerHeight / 2; let dist = Math.hypot(dx, dy);
+        if (dist > 5) { input.x = dx / dist; input.y = dy / dist; input.active = true; }
+    }
+    window.addEventListener('touchstart', handleInput, {passive: false}); window.addEventListener('touchmove', handleInput, {passive: false}); window.addEventListener('touchend', () => input.active = false);
+    window.addEventListener('mousedown', handleInput); window.addEventListener('mousemove', e => { if(input.active) handleInput(e); }); window.addEventListener('mouseup', () => input.active = false);
+
+    let timer = 60; let clock = new THREE.Clock(); let globalTime = 0;
+
+    window.startGame = function() {
+        playSound('click'); document.getElementById('menuWrapper').classList.add('hidden'); document.getElementById('hud').style.display = 'flex';
+        applySkinToMesh(equippedSkinId, rimMat);
+        let safeSizeMod = (upgrades && upgrades.size && !isNaN(upgrades.size.level)) ? upgrades.size.level : 1; targetRadius = 2 + (safeSizeMod * 0.6); playerRadius = targetRadius;
+        let safeSpeedMod = (upgrades && upgrades.speed && !isNaN(upgrades.speed.level)) ? upgrades.speed.level : 1; playerSpeed = 12 + (safeSpeedMod * 1.5); 
+        let safeTimeMod = (upgrades && upgrades.time && !isNaN(upgrades.time.level)) ? upgrades.time.level : 1; timer = 60 + (safeTimeMod * 5) - 5; 
+        sessionSPEarned = 0; sessionDiamonds = 0;
+        document.getElementById('hudLevel').innerText = playerLevel; document.getElementById('hudSP').innerText = skillPoints; document.getElementById('hudDiamonds').innerText = diamonds; document.getElementById('hudExpBar').style.width = `${(playerExp / getNextLevelExp()) * 100}%`;
+        holePos.set(0, 0, 0); camera.position.set(0, 30, 40); spawnGameWorld(); gameState = 'playing';
+    };
+
+    function showMainMenu() {
+        playSound('click'); gameState = 'menu'; document.getElementById('gameOverMenu').classList.add('hidden'); document.getElementById('menuWrapper').classList.remove('hidden'); document.getElementById('mainMenu').classList.remove('hidden'); document.getElementById('hud').style.display = 'none'; updateMenuUI();
+    }
+
+    function endGame(reason = "Round Over!") {
+        playSound('game_over'); gameState = 'gameover';
+        let finalSz = Math.floor(targetRadius * 10); if(finalSz > highScore) highScore = finalSz;
+        document.getElementById('hud').style.display = 'none'; document.getElementById('mainMenu').classList.add('hidden'); document.getElementById('menuWrapper').classList.remove('hidden'); document.getElementById('gameOverMenu').classList.remove('hidden');
+        document.getElementById('gameOverTitle').innerText = reason; document.getElementById('finalSize').innerText = finalSz; document.getElementById('finalLevel').innerText = playerLevel; document.getElementById('earnedSP').innerText = sessionSPEarned; document.getElementById('earnedDiamonds').innerText = sessionDiamonds; saveGame();
+    }
+
+    const vec3 = new THREE.Vector3();
+    function updateNametag(domElement, worldPos) {
+        if(!domElement) return; vec3.copy(worldPos); vec3.project(camera);
+        if(vec3.z < 1) {
+            let x = (vec3.x * .5 + .5) * window.innerWidth; let y = (vec3.y * -.5 + .5) * window.innerHeight;
+            domElement.style.left = x + 'px'; domElement.style.top = y + 'px'; domElement.style.display = 'block'; return {x, y};
+        } else { domElement.style.display = 'none'; return null; }
+    }
+
+    function updateLeaderboard() {
+        leaderboardData = []; leaderboardData.push({ name: 'You', size: Math.floor(targetRadius * 10), isPlayer: true });
+        enemies.forEach(e => { if(!e.isDead) leaderboardData.push({ name: e.name, size: Math.floor(e.targetRadius * 10), isPlayer: false }); });
+        leaderboardData.sort((a, b) => b.size - a.size); let html = '';
+        leaderboardData.forEach((p, idx) => { html += `<div class="lb-row ${p.isPlayer ? 'is-player' : ''}"><span>${idx + 1}. ${p.name}</span><span>${p.size}</span></div>`; });
+        document.getElementById('lb-content').innerHTML = html;
+    }
+
+    applySkinToMesh(equippedSkinId, rimMat); updateMenuUI(); spawnGameWorld(); 
+
+    function animate() {
+        requestAnimationFrame(animate);
+        let dt = clock.getDelta(); if(isNaN(dt) || dt <= 0) dt = 0.016; if(dt > 0.1) dt = 0.1; globalTime += dt;
+        updateParticles(dt);
+
+        if (gameState === 'menu' || gameState === 'gameover') {
+            menuAngle += 0.1 * dt; camera.position.x = Math.cos(menuAngle) * 50; camera.position.y = 35; camera.position.z = Math.sin(menuAngle) * 50; camera.lookAt(0, 0, 0); renderer.render(scene, camera); return;
+        }
+
+        if (gameState === 'playing') {
+            timer -= dt; if (timer <= 0) { endGame(); return; }
+            world.step(1/60, dt, 3);
+            let safeGrowthLevel = (upgrades && upgrades.growth && !isNaN(upgrades.growth.level)) ? upgrades.growth.level : 1; let growthMult = 1 + (safeGrowthLevel * 0.15); let fixedMagnetRadius = 0.85; 
+
+            if (input.active && !isNaN(playerRadius) && playerRadius > 0) {
+                let scaleSpeed = playerSpeed * Math.min(1.5, Math.max(1, Math.log10(playerRadius)));
+                holePos.x += input.x * scaleSpeed * dt; holePos.z += input.y * scaleSpeed * dt;
+            }
+            holePos.x = Math.max(-390, Math.min(390, holePos.x)); holePos.z = Math.max(-390, Math.min(390, holePos.z));
+
+            playerRadius += (targetRadius - playerRadius) * 0.1;
+            holeMesh.scale.set(playerRadius, playerRadius, 1); rimMesh.scale.set(playerRadius, playerRadius, 1);
+            holeMesh.position.x = holePos.x; holeMesh.position.z = holePos.z; rimMesh.position.x = holePos.x; rimMesh.position.z = holePos.z;
+
+            for (let i = currencies.length - 1; i >= 0; i--) {
+                let c = currencies[i];
+                if (!c.eatenBy) {
+                    c.mesh.rotation.y = c.baseRot + globalTime * 2; c.mesh.position.y = c.pos.y + Math.sin(globalTime * 3 + c.pos.x) * 0.5;
+                    let dist = Math.hypot(holePos.x - c.pos.x, holePos.z - c.pos.z);
+                    if (dist < playerRadius) c.eatenBy = 'player';
+                } else {
+                    c.mesh.position.x += (holePos.x - c.mesh.position.x) * 0.2; c.mesh.position.z += (holePos.z - c.mesh.position.z) * 0.2; c.mesh.position.y -= 8 * dt; c.mesh.scale.multiplyScalar(0.85);
+                    if (c.mesh.scale.x < 0.05) {
+                        playSound(c.type.name === 'crate' ? 'eat_crate' : 'eat_diamond'); spawnParticles(c.mesh.position, c.type.color, 5);
+                        vec3.copy(holePos); vec3.project(camera);
+                        if(vec3.z < 1) { let px = (vec3.x * .5 + .5) * window.innerWidth; let py = (vec3.y * -.5 + .5) * window.innerHeight; spawnFloatingText(px, py, `+${c.type.val} 💎`, 'diamond-popup'); }
+                        diamonds += c.type.val; sessionDiamonds += c.type.val; document.getElementById('hudDiamonds').innerText = diamonds;
+                        scene.remove(c.mesh); currencies.splice(i, 1);
+                    }
+                }
+            }
+
+            let lostRound = false;
+            enemies.forEach(e => {
+                if (e.isDead) return;
+                if (e.radius > playerRadius) { lostRound = true; return; }
+
+                let pDx = holePos.x - e.pos.x; let pDz = holePos.z - e.pos.z; let pDist = Math.hypot(pDx, pDz);
+                let isChasingOrFleeing = false; let edx = 0; let edz = 0;
+
+                if (pDist < e.radius * 6 && e.radius > playerRadius * 1.1) { edx = pDx; edz = pDz; isChasingOrFleeing = true; e.targetProp = null; } 
+                else if (pDist < playerRadius * 3 && playerRadius > e.radius * 1.2) { edx = -pDx; edz = -pDz; isChasingOrFleeing = true; e.targetProp = null; }
+
+                if (!isChasingOrFleeing) {
+                    if (!e.targetProp || e.targetProp.eatenBy || e.radius <= e.targetProp.type.w) {
+                        let valid = props.filter(p => !p.eatenBy && e.radius > p.type.w);
+                        if(valid.length > 0) e.targetProp = valid[Math.floor(Math.random() * valid.length)];
+                    }
+                    if (e.targetProp) { edx = e.targetProp.mesh.position.x - e.pos.x; edz = e.targetProp.mesh.position.z - e.pos.z; }
+                }
+
+                let dist = Math.hypot(edx, edz);
+                if (dist > 1) { let scaleSpeed = e.speed * Math.min(1.5, Math.max(1, Math.log10(e.radius))); e.pos.x += (edx/dist) * scaleSpeed * dt; e.pos.z += (edz/dist) * scaleSpeed * dt; }
+
+                e.radius += (e.targetRadius - e.radius) * 0.1; e.holeMesh.scale.set(e.radius, e.radius, 1); e.rimMesh.scale.set(e.radius, e.radius, 1);
+                e.holeMesh.position.x = e.pos.x; e.holeMesh.position.z = e.pos.z; e.rimMesh.position.x = e.pos.x; e.rimMesh.position.z = e.pos.z;
+                
+                if (pDist < playerRadius && playerRadius > e.radius * 1.2) {
+                    playSound('eat_enemy'); e.isDead = true; e.domTag.style.display = 'none'; spawnParticles(e.pos, e.skin.color, 20); scene.remove(e.holeMesh); scene.remove(e.rimMesh);
+                    let currentArea = Math.PI * Math.pow(targetRadius, 2); let enemyArea = Math.PI * Math.pow(e.radius, 2); targetRadius = Math.sqrt((currentArea + (enemyArea * growthMult)) / Math.PI); gainExp(e.level * 75); 
+                } 
+            });
+
+            if(lostRound) { endGame("An Enemy Outgrew You!"); return; }
+
+            for (let i = props.length - 1; i >= 0; i--) {
+                let p = props[i];
+                if (!p.eatenBy) {
+                    p.mesh.position.copy(p.body.position); p.mesh.quaternion.copy(p.body.quaternion);
+                    let dx = holePos.x - p.body.position.x; let dz = holePos.z - p.body.position.z;
+                    if (playerRadius > p.type.w && Math.hypot(dx, dz) < (playerRadius * fixedMagnetRadius)) { p.eatenBy = 'player'; p.body.collisionFilterMask = GROUP_PROPS; p.body.applyImpulse(new CANNON.Vec3(0, -p.type.mass * 5, 0), p.body.position); } 
+                    else {
+                        for(let j=0; j<enemies.length; j++) {
+                            let e = enemies[j];
+                            if(!e.isDead && e.radius > p.type.w && Math.hypot(e.pos.x - p.body.position.x, e.pos.z - p.body.position.z) < (e.radius * 0.85)) { p.eatenBy = e; p.body.collisionFilterMask = GROUP_PROPS; break; }
+                        }
+                    }
+                } else {
+                    let tX = p.eatenBy === 'player' ? holePos.x : p.eatenBy.pos.x; let tZ = p.eatenBy === 'player' ? holePos.z : p.eatenBy.pos.z;
+                    p.mesh.position.x += (tX - p.mesh.position.x) * 0.15; p.mesh.position.z += (tZ - p.mesh.position.z) * 0.15; p.mesh.position.y -= 5 * dt; if(p.mesh.position.y < 0.05) p.mesh.position.y = 0.05;
+                    p.mesh.scale.multiplyScalar(0.85); p.mesh.rotation.y += 0.2; p.mesh.rotation.x += 0.1;
+
+                    if (p.mesh.scale.x < 0.05) {
+                        if(p.eatenBy === 'player') {
+                            playSound('eat_object'); spawnParticles(p.mesh.position, p.type.color, 3);
+                            targetRadius = Math.sqrt((Math.PI * Math.pow(targetRadius, 2) + (Math.PI * Math.pow(p.type.w/2, 2) * growthMult)) / Math.PI); gainExp(p.type.exp); 
+                        } else {
+                            let eGrowth = p.eatenBy.growthRate || 1.0; p.eatenBy.targetRadius = Math.sqrt((Math.PI * Math.pow(p.eatenBy.targetRadius, 2) + Math.PI * Math.pow(p.type.w/2, 2) * eGrowth) / Math.PI);
+                        }
+                        scene.remove(p.mesh); world.remove(p.body); props.splice(i, 1);
+                    }
+                }
+            }
+
+            let idealCamHeight = 15 + (playerRadius * 4); let idealCamZ = holePos.z + 15 + (playerRadius * 3.5); let lerp = 1 - Math.exp(-10 * dt); 
+            camera.position.x += (holePos.x - camera.position.x) * lerp; camera.position.y += (idealCamHeight - camera.position.y) * lerp; camera.position.z += (idealCamZ - camera.position.z) * lerp;
+            camera.lookAt(holePos.x, holePos.y, holePos.z);
+            
+            updateNametag(document.getElementById('playerTag'), holePos); enemies.forEach(e => { if(!e.isDead) updateNametag(e.domTag, e.pos); });
+            document.getElementById('scoreDisplay').innerText = `Size: ${Math.floor(targetRadius * 10)}`; document.getElementById('timerDisplay').innerText = `${Math.ceil(timer)}s`;
+            if (Math.floor(timer * 10) % 5 === 0) updateLeaderboard();
+        }
+        renderer.render(scene, camera);
+    }
+
+    function doResize() { let w = window.innerWidth || 800; let h = window.innerHeight || 600; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }
+    window.addEventListener('resize', doResize); doResize(); animate();
+</script>
+</body>
+</html>
